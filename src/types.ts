@@ -119,3 +119,59 @@ export interface PrintSettings {
   scoreBox: boolean;
   schoolLogoUrl?: string; // Optional custom or default school crest
 }
+
+export type QRPatternType =
+  | 'triangle_vertex_center' // Triangle with 3 vertex circles and 1 center circle
+  | 'cross_four_wings'       // Central box/circle with Top, Bottom, Left, Right circles
+  | 'circle_quadrants'       // Circle divided into 4 quadrants
+  | 'pyramid_bricks'         // 3-tier brick pyramid
+  | 'linked_circles_dumbbell'// Two circles linked by bridge/center
+  | 'diamond_matrix'         // Diamond/box matrix
+  | 'spider_star'            // Central hub with radiating circles
+  | 'linear_triplet'         // 3 horizontal linked boxes/circles [Left] - [Center] - [Right]
+  | 'square_corners_center'  // Square with 4 corners and center hub
+  | 'custom_svg';            // Custom SVG structure from AI vision
+
+export interface QRSampleExample {
+  title: string; // e.g. "Sample A", "Sample B", "Sample C"
+  description?: string; // e.g. "(6 + 4) × 3 = 30"
+  nodes: Record<string, number | string>; // key -> value (e.g. top: 3, bottom_left: 6, bottom_right: 4, center: 30)
+  explanation: string; // step-by-step mathematical reasoning
+  svgMarkup?: string; // optional custom SVG
+}
+
+export interface QRQuestion {
+  questionNumber: number;
+  questionText?: string; // e.g. "Study the sample and find the value of (?) in the diagram below:"
+  patternType: QRPatternType;
+  nodes: Record<string, number | string>; // key -> value, with missing node as "?"
+  missingKey: string; // e.g. "center" or "top" or "bottom_left"
+  options: string[]; // e.g. ["A) 18", "B) 24", "C) 30", "D) 36"]
+  correctOption: string; // e.g. "B" or "B) 24"
+  correctValue: number | string; // e.g. 24
+  workingExplanation: string; // step-by-step arithmetic working
+  marks?: number;
+  svgMarkup?: string; // clean SVG code
+  pngBase64?: string; // pre-rasterized PNG for Word doc
+}
+
+export interface QRWorksheet {
+  id: string;
+  createdAt: string;
+  title: string; // e.g. "QUANTITATIVE REASONING ASSESSMENT"
+  schoolName: string;
+  schoolLogoUrl?: string;
+  academicLevel: AcademicLevel;
+  subLevel: string;
+  patternName: string; // e.g. "Triangular Corner-Center Relation"
+  patternDescription: string;
+  patternFormulaRule: string; // e.g. "Center = (Bottom Left + Bottom Right) × Top"
+  patternType: QRPatternType;
+  samples: QRSampleExample[];
+  questions: QRQuestion[];
+  instructions: string[];
+  referenceImageUrl?: string; // base64 or URL of the uploaded picture sample
+  teacherNotes?: string;
+  difficulty: 'easy' | 'standard' | 'challenging';
+}
+

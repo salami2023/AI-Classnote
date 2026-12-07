@@ -1,4 +1,4 @@
-import { LessonNote, ExamPaper } from '../types';
+import { LessonNote, ExamPaper, QRWorksheet, QRPatternType } from '../types';
 import { DEFAULT_CREST_DATA_URL } from './schoolLogo';
 
 export const SAMPLE_PRESETS = [
@@ -582,3 +582,285 @@ export const INITIAL_EXAM_PAPER: ExamPaper = {
   ],
   teacherGradingTips: 'Ensure pupils receive credit for using scientific vocabulary correctly (evaporation, condensation, precipitation, molecules, transpiration). Accept contextual everyday examples.',
 };
+
+export interface QRPresetTemplate {
+  id: string;
+  name: string;
+  patternType: QRPatternType;
+  badge: string;
+  formulaRule: string;
+  description: string;
+  defaultNodes: Record<string, number>;
+  samples: Array<{
+    title: string;
+    nodes: Record<string, number>;
+    explanation: string;
+  }>;
+}
+
+export const QR_PRESET_TEMPLATES: QRPresetTemplate[] = [
+  {
+    id: 'triangle_vertex_center',
+    name: 'Triangle Corner-Center Product',
+    patternType: 'triangle_vertex_center',
+    badge: 'Classic Primary Textbook',
+    formulaRule: 'Center = (Bottom Left + Bottom Right) × Top',
+    description: 'Add bottom-left and bottom-right corner numbers together, then multiply the sum by the top apex number to obtain the center value.',
+    defaultNodes: { top: 3, bottom_left: 5, bottom_right: 7, center: 36 },
+    samples: [
+      {
+        title: 'Sample A',
+        nodes: { top: 3, bottom_left: 5, bottom_right: 7, center: 36 },
+        explanation: '(5 + 7) × 3 = 12 × 3 = 36',
+      },
+      {
+        title: 'Sample B',
+        nodes: { top: 4, bottom_left: 6, bottom_right: 2, center: 32 },
+        explanation: '(6 + 2) × 4 = 8 × 4 = 32',
+      },
+      {
+        title: 'Sample C',
+        nodes: { top: 2, bottom_left: 8, bottom_right: 9, center: 34 },
+        explanation: '(8 + 9) × 2 = 17 × 2 = 34',
+      },
+    ],
+  },
+  {
+    id: 'cross_four_wings',
+    name: 'Cross & Central Box Product',
+    patternType: 'cross_four_wings',
+    badge: 'Four-Wings Logic',
+    formulaRule: 'Center = (Top × Bottom) + (Left × Right)',
+    description: 'Multiply the vertical pair (Top × Bottom) and horizontal pair (Left × Right), then sum both products to get the center box.',
+    defaultNodes: { top: 4, bottom: 5, left: 3, right: 6, center: 38 },
+    samples: [
+      {
+        title: 'Sample A',
+        nodes: { top: 4, bottom: 5, left: 3, right: 6, center: 38 },
+        explanation: '(4 × 5) + (3 × 6) = 20 + 18 = 38',
+      },
+      {
+        title: 'Sample B',
+        nodes: { top: 6, bottom: 2, left: 5, right: 4, center: 32 },
+        explanation: '(6 × 2) + (5 × 4) = 12 + 20 = 32',
+      },
+    ],
+  },
+  {
+    id: 'circle_quadrants',
+    name: 'Circular 4-Quadrants Matrix',
+    patternType: 'circle_quadrants',
+    badge: 'Radial Reasoning',
+    formulaRule: 'Bottom Right = (Top Left × Top Right) - Bottom Left',
+    description: 'Multiply top-left by top-right, then subtract bottom-left to yield the bottom-right value.',
+    defaultNodes: { top_left: 6, top_right: 4, bottom_left: 9, bottom_right: 15 },
+    samples: [
+      {
+        title: 'Sample A',
+        nodes: { top_left: 6, top_right: 4, bottom_left: 9, bottom_right: 15 },
+        explanation: '(6 × 4) - 9 = 24 - 9 = 15',
+      },
+      {
+        title: 'Sample B',
+        nodes: { top_left: 5, top_right: 7, bottom_left: 12, bottom_right: 23 },
+        explanation: '(5 × 7) - 12 = 35 - 12 = 23',
+      },
+    ],
+  },
+  {
+    id: 'pyramid_bricks',
+    name: 'Pyramid Stack (Sum of Under-Bricks)',
+    patternType: 'pyramid_bricks',
+    badge: 'Building Blocks',
+    formulaRule: 'Upper Brick = Sum of two adjacent bricks underneath',
+    description: 'Each upper tier brick is the exact arithmetic sum of the two bricks directly supporting it from below.',
+    defaultNodes: { bottom_1: 4, bottom_2: 7, bottom_3: 3, mid_1: 11, mid_2: 10, top: 21 },
+    samples: [
+      {
+        title: 'Sample A',
+        nodes: { bottom_1: 4, bottom_2: 7, bottom_3: 3, mid_1: 11, mid_2: 10, top: 21 },
+        explanation: 'Middle: 4 + 7 = 11 and 7 + 3 = 10. Top: 11 + 10 = 21',
+      },
+    ],
+  },
+  {
+    id: 'linked_circles_dumbbell',
+    name: 'Linked Circles (Dumbbell Pattern)',
+    patternType: 'linked_circles_dumbbell',
+    badge: 'Bridge Operation',
+    formulaRule: 'Center = (Left × 3) + Right',
+    description: 'Multiply the left circle value by 3 and add the right circle value to find the bridge value.',
+    defaultNodes: { left: 5, right: 8, center: 23 },
+    samples: [
+      {
+        title: 'Sample A',
+        nodes: { left: 5, right: 8, center: 23 },
+        explanation: '(5 × 3) + 8 = 15 + 8 = 23',
+      },
+      {
+        title: 'Sample B',
+        nodes: { left: 7, right: 4, center: 25 },
+        explanation: '(7 × 3) + 4 = 21 + 4 = 25',
+      },
+    ],
+  },
+  {
+    id: 'linear_triplet',
+    name: '3-Box Linear Triplet',
+    patternType: 'linear_triplet',
+    badge: 'Primary Foundation',
+    formulaRule: 'Center = Left × Right',
+    description: 'The middle box number is the product of multiplying the left box and right box numbers.',
+    defaultNodes: { left: 8, center: 24, right: 3 },
+    samples: [
+      {
+        title: 'Sample A',
+        nodes: { left: 8, center: 24, right: 3 },
+        explanation: '8 × 3 = 24',
+      },
+      {
+        title: 'Sample B',
+        nodes: { left: 9, center: 54, right: 6 },
+        explanation: '9 × 6 = 54',
+      },
+    ],
+  },
+  {
+    id: 'square_corners_center',
+    name: 'Square Matrix (4 Corners + Center)',
+    patternType: 'square_corners_center',
+    badge: 'Corner Sum & Center',
+    formulaRule: 'Center = (Top-Left + Top-Right) + (Bottom-Left + Bottom-Right)',
+    description: 'The central hub is the total arithmetic sum of all four corner values.',
+    defaultNodes: { top_left: 4, top_right: 5, bottom_left: 2, bottom_right: 3, center: 14 },
+    samples: [
+      {
+        title: 'Sample A',
+        nodes: { top_left: 4, top_right: 5, bottom_left: 2, bottom_right: 3, center: 14 },
+        explanation: '4 + 5 + 2 + 3 = 14',
+      },
+      {
+        title: 'Sample B',
+        nodes: { top_left: 8, top_right: 7, bottom_left: 6, bottom_right: 4, center: 25 },
+        explanation: '8 + 7 + 6 + 4 = 25',
+      },
+    ],
+  },
+];
+
+export const INITIAL_QR_WORKSHEET: QRWorksheet = {
+  id: 'qr_worksheet_demo',
+  createdAt: new Date().toISOString(),
+  title: 'QUANTITATIVE REASONING EXAM ASSESSMENT',
+  schoolName: 'BEACON HILL SCHOOLS',
+  schoolLogoUrl: DEFAULT_CREST_DATA_URL,
+  academicLevel: 'primary',
+  subLevel: 'Basic 4',
+  patternName: 'Triangular Corner-Center Relationship',
+  patternDescription: 'Each diagram displays an inverted triangle with 3 vertex circles and a central solution circle. Study the samples carefully to deduce the exact mathematical operation.',
+  patternFormulaRule: 'Center = (Bottom Left + Bottom Right) × Top',
+  patternType: 'triangle_vertex_center',
+  instructions: [
+    'Study the SAMPLE diagrams below carefully before answering the questions that follow.',
+    'Deduce the mathematical rule linking the corner numbers to the center number.',
+    'Apply the identical rule to solve for the missing number marked with a question mark (?) in each question.',
+    'Choose the correct option from letters A, B, C, or D for each question.',
+  ],
+  difficulty: 'standard',
+  teacherNotes: 'Pupils must demonstrate grasp of order of operations: adding the two bottom vertices first, followed by multiplying the top vertex number.',
+  samples: [
+    {
+      title: 'Sample A',
+      description: '(5 + 7) × 3 = 36',
+      nodes: { top: 3, bottom_left: 5, bottom_right: 7, center: 36 },
+      explanation: 'Add bottom-left (5) and bottom-right (7): 5 + 7 = 12. Then multiply by top (3): 12 × 3 = 36.',
+    },
+    {
+      title: 'Sample B',
+      description: '(6 + 2) × 4 = 32',
+      nodes: { top: 4, bottom_left: 6, bottom_right: 2, center: 32 },
+      explanation: 'Add bottom-left (6) and bottom-right (2): 6 + 2 = 8. Then multiply by top (4): 8 × 4 = 32.',
+    },
+    {
+      title: 'Sample C',
+      description: '(8 + 9) × 2 = 34',
+      nodes: { top: 2, bottom_left: 8, bottom_right: 9, center: 34 },
+      explanation: 'Add bottom-left (8) and bottom-right (9): 8 + 9 = 17. Then multiply by top (2): 17 × 2 = 34.',
+    },
+  ],
+  questions: [
+    {
+      questionNumber: 1,
+      questionText: 'Study the samples and find the value of (?) in the diagram below:',
+      patternType: 'triangle_vertex_center',
+      nodes: { top: 5, bottom_left: 4, bottom_right: 3, center: '?' },
+      missingKey: 'center',
+      options: ['A) 28', 'B) 35', 'C) 42', 'D) 24'],
+      correctOption: 'B) 35',
+      correctValue: 35,
+      workingExplanation: 'Formula: Center = (Bottom Left + Bottom Right) × Top\nCenter = (4 + 3) × 5 = 7 × 5 = 35. Therefore, the missing value is 35 (Option B).',
+      marks: 1,
+    },
+    {
+      questionNumber: 2,
+      questionText: 'Find the missing apex number (?) in the diagram below:',
+      patternType: 'triangle_vertex_center',
+      nodes: { top: '?', bottom_left: 7, bottom_right: 5, center: 48 },
+      missingKey: 'top',
+      options: ['A) 3', 'B) 4', 'C) 6', 'D) 8'],
+      correctOption: 'B) 4',
+      correctValue: 4,
+      workingExplanation: 'Formula: Center = (Bottom Left + Bottom Right) × Top\n48 = (7 + 5) × Top\n48 = 12 × Top\nTop = 48 ÷ 12 = 4 (Option B).',
+      marks: 1,
+    },
+    {
+      questionNumber: 3,
+      questionText: 'Find the value of the missing corner number (?) in the diagram below:',
+      patternType: 'triangle_vertex_center',
+      nodes: { top: 6, bottom_left: 4, bottom_right: '?', center: 54 },
+      missingKey: 'bottom_right',
+      options: ['A) 4', 'B) 5', 'C) 7', 'D) 9'],
+      correctOption: 'B) 5',
+      correctValue: 5,
+      workingExplanation: 'Formula: Center = (Bottom Left + Bottom Right) × Top\n54 = (4 + ?) × 6\n4 + ? = 54 ÷ 6 = 9\n? = 9 - 4 = 5 (Option B).',
+      marks: 1,
+    },
+    {
+      questionNumber: 4,
+      questionText: 'Find the value of (?) in the diagram below:',
+      patternType: 'triangle_vertex_center',
+      nodes: { top: 3, bottom_left: '?', bottom_right: 8, center: 45 },
+      missingKey: 'bottom_left',
+      options: ['A) 5', 'B) 6', 'C) 7', 'D) 9'],
+      correctOption: 'C) 7',
+      correctValue: 7,
+      workingExplanation: 'Formula: Center = (Bottom Left + Bottom Right) × Top\n45 = (? + 8) × 3\n? + 8 = 45 ÷ 3 = 15\n? = 15 - 8 = 7 (Option C).',
+      marks: 1,
+    },
+    {
+      questionNumber: 5,
+      questionText: 'Calculate the center number (?) in the diagram below:',
+      patternType: 'triangle_vertex_center',
+      nodes: { top: 8, bottom_left: 9, bottom_right: 6, center: '?' },
+      missingKey: 'center',
+      options: ['A) 96', 'B) 108', 'C) 112', 'D) 120'],
+      correctOption: 'D) 120',
+      correctValue: 120,
+      workingExplanation: 'Formula: Center = (Bottom Left + Bottom Right) × Top\nCenter = (9 + 6) × 8 = 15 × 8 = 120 (Option D).',
+      marks: 1,
+    },
+    {
+      questionNumber: 6,
+      questionText: 'Find the apex value (?) in the diagram below:',
+      patternType: 'triangle_vertex_center',
+      nodes: { top: '?', bottom_left: 6, bottom_right: 6, center: 72 },
+      missingKey: 'top',
+      options: ['A) 4', 'B) 6', 'C) 8', 'D) 9'],
+      correctOption: 'B) 6',
+      correctValue: 6,
+      workingExplanation: 'Formula: Center = (Bottom Left + Bottom Right) × Top\n72 = (6 + 6) × Top\n72 = 12 × Top\nTop = 72 ÷ 12 = 6 (Option B).',
+      marks: 1,
+    },
+  ],
+};
+

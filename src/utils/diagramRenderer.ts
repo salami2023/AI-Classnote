@@ -15,27 +15,59 @@ export async function convertSvgToPng(
   width: number = 800,
   height: number = 500
 ): Promise<string> {
+  if (svgString && typeof svgString === 'string' && svgString.startsWith('data:image/png')) {
+    return svgString;
+  }
+
   return new Promise((resolve) => {
     try {
-      let cleanSvg = svgString.trim();
+      let cleanSvg = (svgString || '').trim();
+
+      // If data URL passed, decode it
+      if (cleanSvg.startsWith('data:image/svg+xml;utf8,')) {
+        try {
+          cleanSvg = decodeURIComponent(cleanSvg.replace(/^data:image\/svg\+xml;utf8,/, ''));
+        } catch {}
+      } else if (cleanSvg.startsWith('data:image/svg+xml;base64,')) {
+        try {
+          cleanSvg = atob(cleanSvg.replace(/^data:image\/svg\+xml;base64,/, ''));
+        } catch {}
+      }
+
+      // Strip SVG filters which cause canvas tainting or rasterization failure in browsers
+      cleanSvg = cleanSvg.replace(/<filter[\s\S]*?<\/filter>/gi, '');
+      cleanSvg = cleanSvg.replace(/filter="url\(#[^"]*\)"/gi, '');
 
       // Ensure xmlns attribute is present
-      if (!cleanSvg.includes('xmlns="http://www.w3.org/2000/svg"')) {
+      if (!cleanSvg.includes('xmlns=')) {
         cleanSvg = cleanSvg.replace('<svg', '<svg xmlns="http://www.w3.org/2000/svg"');
       }
 
-      // Ensure viewBox or width/height
+      // Ensure viewBox
       if (!cleanSvg.includes('viewBox')) {
         cleanSvg = cleanSvg.replace('<svg', `<svg viewBox="0 0 ${width} ${height}"`);
       }
 
-      const svgBlob = new Blob([cleanSvg], {
-        type: 'image/svg+xml;charset=utf-8',
-      });
-      const url = URL.createObjectURL(svgBlob);
+      // Ensure width and height attributes exist on the SVG tag
+      if (!cleanSvg.includes('width=')) {
+        cleanSvg = cleanSvg.replace('<svg', `<svg width="${width}" height="${height}"`);
+      }
+
       const img = new Image();
+      img.crossOrigin = 'anonymous';
+
+      let resolved = false;
+      const timer = setTimeout(() => {
+        if (!resolved) {
+          resolved = true;
+          resolve(generateCanvasFallbackPng(cleanSvg, width, height));
+        }
+      }, 1200);
 
       img.onload = () => {
+        if (resolved) return;
+        resolved = true;
+        clearTimeout(timer);
         try {
           const scale = 2; // 2x high-resolution rendering
           const canvas = document.createElement('canvas');
@@ -44,7 +76,6 @@ export async function convertSvgToPng(
 
           const ctx = canvas.getContext('2d');
           if (!ctx) {
-            URL.revokeObjectURL(url);
             resolve(generateCanvasFallbackPng(cleanSvg, width, height));
             return;
           }
@@ -59,24 +90,24 @@ export async function convertSvgToPng(
 
           // Draw the SVG image scaled
           ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-          URL.revokeObjectURL(url);
 
           const pngDataUrl = canvas.toDataURL('image/png');
           resolve(pngDataUrl);
         } catch (canvasErr) {
-          URL.revokeObjectURL(url);
           console.warn('Canvas conversion warning, falling back to direct canvas drawing:', canvasErr);
           resolve(generateCanvasFallbackPng(cleanSvg, width, height));
         }
       };
 
       img.onerror = (err) => {
-        URL.revokeObjectURL(url);
+        if (resolved) return;
+        resolved = true;
+        clearTimeout(timer);
         console.warn('SVG img load warning, using canvas fallback:', err);
         resolve(generateCanvasFallbackPng(cleanSvg, width, height));
       };
 
-      img.src = url;
+      img.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(cleanSvg)}`;
     } catch (outerErr) {
       console.warn('SVG to PNG conversion error:', outerErr);
       resolve(generateCanvasFallbackPng(svgString, width, height));

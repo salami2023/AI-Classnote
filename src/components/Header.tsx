@@ -6,12 +6,13 @@ import {
   Bookmark,
   Printer,
   Sparkles,
+  BrainCircuit,
 } from 'lucide-react';
 import { AcademicLevel } from '../types';
 
 interface HeaderProps {
-  activeTab: 'notes' | 'exams';
-  setActiveTab: (tab: 'notes' | 'exams') => void;
+  activeTab: 'notes' | 'exams' | 'quantitative';
+  setActiveTab: (tab: 'notes' | 'exams' | 'quantitative') => void;
   academicLevel: AcademicLevel;
   savedCount: number;
   onOpenSaved: () => void;
@@ -92,14 +93,29 @@ export const Header: React.FC<HeaderProps> = ({
             <button
               id="tab-exams-btn"
               onClick={() => setActiveTab('exams')}
-              className={`flex items-center space-x-2 px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-all ${
+              className={`flex items-center space-x-2 px-3 py-1.5 rounded-lg text-xs font-semibold transition-all ${
                 activeTab === 'exams'
                   ? 'bg-white text-indigo-700 shadow-xs'
                   : 'text-slate-600 hover:text-slate-900'
               }`}
             >
               <FileQuestion className="w-4 h-4" />
-              <span>Exam Questions Generator</span>
+              <span>Exam Generator</span>
+            </button>
+            <button
+              id="tab-quantitative-btn"
+              onClick={() => setActiveTab('quantitative')}
+              className={`flex items-center space-x-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-all ${
+                activeTab === 'quantitative'
+                  ? 'bg-white text-blue-700 shadow-xs font-bold'
+                  : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              <BrainCircuit className="w-4 h-4 text-indigo-600" />
+              <span>Quantitative Reasoning</span>
+              <span className="px-1.5 py-0.2 rounded-full text-[10px] font-extrabold bg-amber-400 text-amber-950">
+                New
+              </span>
             </button>
           </div>
 

@@ -12,18 +12,31 @@ import {
   Packer,
   ImageRun,
 } from 'docx';
-import { LessonNote, ExamPaper, PrintSettings } from '../types';
+import { LessonNote, ExamPaper, PrintSettings, QRWorksheet } from '../types';
 import { DEFAULT_CREST_DATA_URL, svgToPngDataUrl } from './schoolLogo';
+import { renderQRPatternSvg } from './qrPatternRenderer';
+import { convertSvgToPng } from './diagramRenderer';
 
 function base64ToUint8Array(base64String: string): Uint8Array {
-  const cleanBase64 = base64String.replace(/^data:image\/\w+;base64,/, '');
-  const binaryString = atob(cleanBase64);
-  const len = binaryString.length;
-  const bytes = new Uint8Array(len);
-  for (let i = 0; i < len; i++) {
-    bytes[i] = binaryString.charCodeAt(i);
+  if (!base64String || typeof base64String !== 'string') {
+    return new Uint8Array(0);
   }
-  return bytes;
+  try {
+    const cleanBase64 = base64String.replace(/^data:image\/\w+;base64,/, '').trim();
+    if (!cleanBase64 || cleanBase64.startsWith('%') || cleanBase64.startsWith('<')) {
+      return new Uint8Array(0);
+    }
+    const binaryString = atob(cleanBase64);
+    const len = binaryString.length;
+    const bytes = new Uint8Array(len);
+    for (let i = 0; i < len; i++) {
+      bytes[i] = binaryString.charCodeAt(i);
+    }
+    return bytes;
+  } catch (err) {
+    console.warn('Failed to parse base64 image data in docxExport:', err);
+    return new Uint8Array(0);
+  }
 }
 
 function triggerBlobDownload(blob: Blob, filename: string) {
@@ -947,3 +960,377 @@ export async function exportExamToWord(
   );
   triggerBlobDownload(blob, cleanFilename);
 }
+
+export async function exportQRWorksheetToWord(
+  worksheet: QRWorksheet,
+  settings?: PrintSettings,
+  includeAnswers: boolean = false
+): Promise<void> {
+  const schoolName = settings?.schoolName || worksheet.schoolName || 'BEACON HILL SCHOOLS';
+  const term = settings?.termOrSemester || 'First Term';
+  const academicYear = settings?.academicYear || '2025/2026 Academic Session';
+  const classLabel = worksheet.subLevel
+    ? `${worksheet.academicLevel.toUpperCase()} (${worksheet.subLevel})`
+    : worksheet.academicLevel.toUpperCase();
+
+  const children: (Paragraph | Table)[] = [];
+
+  // Header Crest (Safe try/catch)
+  try {
+    const crestRaw = settings?.schoolLogoUrl || worksheet.schoolLogoUrl || DEFAULT_CREST_DATA_URL;
+    const crestPng = await svgToPngDataUrl(crestRaw, 140, 140);
+    if (crestPng && crestPng.startsWith('data:image/png')) {
+      const crestBytes = base64ToUint8Array(crestPng);
+      if (crestBytes && crestBytes.length > 0) {
+        children.push(
+          new Paragraph({
+            alignment: AlignmentType.CENTER,
+            spacing: { after: 80 },
+            children: [
+              new ImageRun({
+                data: crestBytes,
+                transformation: {
+                  width: 65,
+                  height: 65,
+                },
+                type: 'png',
+              } as any),
+            ],
+          })
+        );
+      }
+    }
+  } catch (crestErr) {
+    console.warn('Could not embed school logo in Word docx:', crestErr);
+  }
+
+  // School Name
+  children.push(
+    new Paragraph({
+      alignment: AlignmentType.CENTER,
+      spacing: { after: 40 },
+      children: [
+        new TextRun({
+          text: schoolName.toUpperCase(),
+          bold: true,
+          size: 32, // 16pt
+          color: '1E3A8A',
+        }),
+      ],
+    })
+  );
+
+  // Worksheet Title
+  children.push(
+    new Paragraph({
+      alignment: AlignmentType.CENTER,
+      spacing: { after: 40 },
+      children: [
+        new TextRun({
+          text: (worksheet.title || 'QUANTITATIVE REASONING ASSESSMENT').toUpperCase(),
+          bold: true,
+          size: 26, // 13pt
+          color: '0F172A',
+        }),
+      ],
+    })
+  );
+
+  // Session & Class subhead
+  children.push(
+    new Paragraph({
+      alignment: AlignmentType.CENTER,
+      spacing: { after: 120 },
+      children: [
+        new TextRun({
+          text: `${term} (${academicYear})  |  CLASS: ${classLabel}`,
+          italics: true,
+          size: 20,
+          color: '475569',
+        }),
+      ],
+    })
+  );
+
+  // Pupil Name & Date Line Table
+  children.push(
+    new Table({
+      width: { size: 100, type: WidthType.PERCENTAGE },
+      rows: [
+        new TableRow({
+          children: [
+            new TableCell({
+              borders: {
+                top: { style: BorderStyle.NONE, size: 0, color: 'FFFFFF' },
+                bottom: { style: BorderStyle.SINGLE, size: 4, color: '94A3B8' },
+                left: { style: BorderStyle.NONE, size: 0, color: 'FFFFFF' },
+                right: { style: BorderStyle.NONE, size: 0, color: 'FFFFFF' },
+              },
+              children: [
+                new Paragraph({
+                  children: [
+                    new TextRun({ text: 'PUPIL NAME: ________________________________________', size: 19, bold: true }),
+                  ],
+                }),
+              ],
+            }),
+            new TableCell({
+              borders: {
+                top: { style: BorderStyle.NONE, size: 0, color: 'FFFFFF' },
+                bottom: { style: BorderStyle.SINGLE, size: 4, color: '94A3B8' },
+                left: { style: BorderStyle.NONE, size: 0, color: 'FFFFFF' },
+                right: { style: BorderStyle.NONE, size: 0, color: 'FFFFFF' },
+              },
+              children: [
+                new Paragraph({
+                  alignment: AlignmentType.RIGHT,
+                  children: [
+                    new TextRun({ text: 'DATE: ______________  SCORE: [     / ' + worksheet.questions.length + ' ]', size: 19, bold: true }),
+                  ],
+                }),
+              ],
+            }),
+          ],
+        }),
+      ],
+    })
+  );
+
+  children.push(new Paragraph({ spacing: { after: 120 }, children: [] }));
+
+  // Instructions
+  if (worksheet.instructions && worksheet.instructions.length > 0) {
+    children.push(
+      new Paragraph({
+        spacing: { after: 60 },
+        children: [
+          new TextRun({ text: 'INSTRUCTIONS: ', bold: true, size: 20, color: '1E3A8A' }),
+          new TextRun({ text: worksheet.instructions.join('  •  '), size: 19, color: '334155' }),
+        ],
+      })
+    );
+  }
+
+  // SAMPLES SECTION: "STUDY THE SAMPLES CAREFULLY"
+  children.push(
+    new Paragraph({
+      spacing: { before: 120, after: 60 },
+      children: [
+        new TextRun({
+          text: 'STUDY THE SAMPLES CAREFULLY BEFORE ANSWERING THE QUESTIONS:',
+          bold: true,
+          size: 22,
+          color: '0369A1',
+        }),
+      ],
+    })
+  );
+
+  // Render Sample Diagrams
+  for (const sample of worksheet.samples) {
+    children.push(
+      new Paragraph({
+        spacing: { before: 80, after: 40 },
+        children: [
+          new TextRun({ text: `[${sample.title}]  `, bold: true, size: 20, color: '0F172A' }),
+          new TextRun({ text: sample.explanation, italics: true, size: 19, color: '475569' }),
+        ],
+      })
+    );
+
+    try {
+      const sampleSvg = renderQRPatternSvg(
+        worksheet.patternType,
+        sample.nodes,
+        undefined,
+        sample.svgMarkup,
+        220,
+        190
+      );
+      const samplePng = await convertSvgToPng(sampleSvg, 220, 190);
+      const sampleBytes = base64ToUint8Array(samplePng);
+
+      if (sampleBytes && sampleBytes.length > 0) {
+        children.push(
+          new Paragraph({
+            alignment: AlignmentType.CENTER,
+            spacing: { after: 100 },
+            children: [
+              new ImageRun({
+                data: sampleBytes,
+                transformation: {
+                  width: 140,
+                  height: 120,
+                },
+                type: 'png',
+              } as any),
+            ],
+          })
+        );
+      } else {
+        const nodeValues = Object.entries(sample.nodes || {})
+          .map(([k, v]) => `${k}: ${v}`)
+          .join('  |  ');
+        children.push(
+          new Paragraph({
+            alignment: AlignmentType.CENTER,
+            spacing: { after: 80 },
+            children: [
+              new TextRun({ text: `[Sample Values: ${nodeValues}]`, italics: true, size: 18, color: '475569' }),
+            ],
+          })
+        );
+      }
+    } catch (sampleErr) {
+      console.warn('Error embedding sample diagram:', sampleErr);
+    }
+  }
+
+  // Divider
+  children.push(
+    new Paragraph({
+      alignment: AlignmentType.CENTER,
+      spacing: { before: 100, after: 120 },
+      children: [
+        new TextRun({
+          text: '----------------- NOW ANSWER THE QUESTIONS BELOW -----------------',
+          bold: true,
+          size: 19,
+          color: '94A3B8',
+        }),
+      ],
+    })
+  );
+
+  // QUESTIONS
+  for (const q of worksheet.questions) {
+    children.push(
+      new Paragraph({
+        spacing: { before: 100, after: 40 },
+        children: [
+          new TextRun({
+            text: `Question ${q.questionNumber}. `,
+            bold: true,
+            size: 21,
+            color: '0F172A',
+          }),
+          new TextRun({
+            text: q.questionText || 'Find the missing value (?) in the diagram below:',
+            size: 20,
+            color: '1E293B',
+          }),
+        ],
+      })
+    );
+
+    // Embed question pattern diagram safely
+    try {
+      const qSvg = renderQRPatternSvg(
+        worksheet.patternType,
+        q.nodes,
+        q.missingKey,
+        q.svgMarkup,
+        220,
+        190
+      );
+      const qPng = await convertSvgToPng(qSvg, 220, 190);
+      const qBytes = base64ToUint8Array(qPng);
+
+      if (qBytes && qBytes.length > 0) {
+        children.push(
+          new Paragraph({
+            alignment: AlignmentType.CENTER,
+            spacing: { after: 80 },
+            children: [
+              new ImageRun({
+                data: qBytes,
+                transformation: {
+                  width: 135,
+                  height: 115,
+                },
+                type: 'png',
+              } as any),
+            ],
+          })
+        );
+      } else {
+        const nodeValues = Object.entries(q.nodes || {})
+          .map(([k, v]) => `${k}: ${v}`)
+          .join('  |  ');
+        children.push(
+          new Paragraph({
+            alignment: AlignmentType.CENTER,
+            spacing: { after: 80 },
+            children: [
+              new TextRun({ text: `[Question Diagram: ${nodeValues}]`, italics: true, size: 18, color: '475569' }),
+            ],
+          })
+        );
+      }
+    } catch (qErr) {
+      console.warn(`Error embedding question ${q.questionNumber} diagram:`, qErr);
+    }
+
+    // MCQ Options
+    if (q.options && q.options.length > 0) {
+      children.push(
+        new Paragraph({
+          spacing: { after: 100 },
+          indent: { left: 360 },
+          children: [
+            new TextRun({
+              text: q.options.join('         '),
+              bold: true,
+              size: 20,
+              color: '1E293B',
+            }),
+          ],
+        })
+      );
+    }
+
+    // Teacher Answer / Marking Scheme
+    if (includeAnswers) {
+      children.push(
+        new Paragraph({
+          spacing: { after: 100 },
+          indent: { left: 360 },
+          children: [
+            new TextRun({
+              text: `CORRECT ANSWER: ${q.correctOption}  |  WORKING: ${q.workingExplanation}`,
+              bold: true,
+              size: 18,
+              color: '059669',
+            }),
+          ],
+        })
+      );
+    }
+  }
+
+  const doc = new Document({
+    sections: [
+      {
+        properties: {
+          page: {
+            margin: {
+              top: 720,
+              right: 720,
+              bottom: 720,
+              left: 720,
+            },
+          },
+        },
+        children,
+      },
+    ],
+  });
+
+  const blob = await Packer.toBlob(doc);
+  const suffix = includeAnswers ? 'Teacher_Solutions' : 'Exam_Worksheet';
+  const cleanSchool = schoolName.replace(/[^a-zA-Z0-9_-]/g, '_');
+  const cleanClass = (worksheet.subLevel || worksheet.academicLevel).replace(/[^a-zA-Z0-9_-]/g, '_');
+  const filename = `${cleanSchool}_Quantitative_Reasoning_${cleanClass}_${suffix}.docx`;
+  triggerBlobDownload(blob, filename);
+}
+

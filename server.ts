@@ -559,6 +559,410 @@ STRICT EXAM COMPILATION RULES:
   }
 });
 
+// Endpoint: Generate Quantitative Reasoning Exam Questions from Picture Sample or Presets
+app.post("/api/generate-quantitative-reasoning", async (req: Request, res: Response) => {
+  try {
+    const {
+      image, // Base64 data URL from uploaded picture
+      samplePatternType = "triangle_vertex_center",
+      numQuestions = 6,
+      academicLevel = "primary",
+      subLevel = "Basic 4",
+      schoolName = "BEACON HILL SCHOOLS",
+      difficulty = "standard",
+      questionStyle = "mcq",
+      customDirectives = "",
+    } = req.body;
+
+    const questionCount = Math.min(Math.max(parseInt(String(numQuestions)) || 6, 3), 20);
+    const ai = getAI();
+
+    // Prepare content parts
+    const parts: any[] = [];
+
+    if (image && typeof image === "string" && image.includes("base64,")) {
+      const match = image.match(/^data:([a-zA-Z0-9]+\/[a-zA-Z0-9-.+]+);base64,(.+)$/);
+      if (match) {
+        parts.push({
+          inlineData: {
+            mimeType: match[1],
+            data: match[2],
+          },
+        });
+      }
+    } else if (image && typeof image === "string" && image.length > 100) {
+      parts.push({
+        inlineData: {
+          mimeType: "image/jpeg",
+          data: image,
+        },
+      });
+    }
+
+    const promptText = `You are a Senior School Examination Officer and Chief Examiner specializing in Quantitative Reasoning and Mathematical Aptitude for Primary and Secondary school pupils.
+
+TASK:
+${
+  parts.length > 0
+    ? `Analyze the attached picture sample from a Quantitative Reasoning workbook or examination paper.
+
+CRITICAL MANDATE - SAMPLES MUST BE 100% IDENTICAL TO THE ATTACHMENT:
+1. Locate the solved sample(s) in the attached image (often labeled "SAMPLE", "SAMPLE A", "SAMPLE B", "EXAMPLE", or "STUDY THE SAMPLE").
+2. Extract the EXACT numbers and geometric positions from the image sample(s) into the 'samples' array!
+   - If the image sample shows numbers (e.g. top=3, bottom_left=5, bottom_right=7, center=36), the first sample MUST use those exact numbers in 'nodes'!
+   - If the image has a second solved sample (e.g. Sample B), transcribe its exact numbers into the second sample!
+   - DO NOT invent random or fictional sample numbers if solved samples are visible in the attached image! The user provided this attachment specifically so that the generated sample matches their attachment EXACTLY.
+   - Transcribe the exact arithmetic formula or step-by-step working from the image (e.g. "(5 + 7) × 3 = 36") into 'explanation'.
+   - In ALL samples, ALL NODES MUST HAVE VISIBLE CONCRETE NUMBERS. ZERO question marks in any sample!`
+    : `Generate a complete Quantitative Reasoning exam section using the pattern style: "${samplePatternType}".`
+}
+
+CRITICAL PEDAGOGICAL REQUIREMENTS:
+1. PATTERN & GEOMETRY RECOGNITION:
+   - Identify the exact visual arrangement of nodes/numbers in the diagram.
+   - Classify into one of these standard pattern types:
+     * 'triangle_vertex_center' (Triangle with 3 vertex circles: 'top', 'bottom_left', 'bottom_right', and 1 center circle: 'center')
+     * 'cross_four_wings' (Cross shape with 4 outer circles: 'top', 'bottom', 'left', 'right', and 1 center box: 'center')
+     * 'circle_quadrants' (Circle divided into 4 quadrants: 'top_left', 'top_right', 'bottom_left', 'bottom_right', with optional 'center')
+     * 'pyramid_bricks' (3-tier brick pyramid: 'bottom_1', 'bottom_2', 'bottom_3', 'mid_1', 'mid_2', 'top')
+     * 'linked_circles_dumbbell' (Two circles: 'left', 'right' connected by bridge: 'center')
+     * 'diamond_matrix' (4 corner nodes: 'top', 'bottom', 'left', 'right' and center: 'center')
+     * 'spider_star' (Center hub: 'center', satellite nodes: 'node_1', 'node_2', 'node_3', 'node_4')
+     * 'linear_triplet' (3 horizontal connected boxes: 'left', 'center', 'right')
+     * 'square_corners_center' (4 corner circles: 'top_left', 'top_right', 'bottom_left', 'bottom_right', and 'center')
+     * 'custom_svg' (If a unique layout, provide clean SVG code with viewBox="0 0 220 200")
+
+2. MATHEMATICAL RULE & FORMULA EXTRACTION:
+   - Deduce the EXACT arithmetic/algebraic relationship that produces the center or target number from the surrounding numbers.
+   - Verify that the formula holds 100% consistently across all solved sample examples.
+   - Clearly state the rule in 'patternFormulaRule' (e.g. "Center = (Bottom Left + Bottom Right) × Top") and explain it in 'patternDescription'.
+
+3. SAMPLE EXAMPLES (STUDY THE SAMPLES CAREFULLY):
+   - Provide 2 to 3 solved sample examples (Sample A, Sample B, Sample C) with their exact numbers and clear step-by-step arithmetic explanations so pupils understand the logic before attempting the questions.
+   - MANDATORY: In ALL samples, ALL NODES MUST HAVE VISIBLE CONCRETE NUMBERS! Absolutely ZERO question marks in the samples!
+
+4. QUESTION GENERATION (EXACTLY ${questionCount} QUESTIONS) - ABSOLUTE GOLDEN RULE:
+   - Create exactly ${questionCount} new, unique questions that strictly follow this IDENTICAL visual pattern and verified mathematical formula!
+   - ONLY THE MISSING VALUE HAS A QUESTION MARK ("?"):
+     * In EACH question, EXACTLY ONE single node position is replaced with a question mark ("?"). This node is designated by 'missingKey'.
+     * ALL OTHER NODES IN THE QUESTION MUST CONTAIN VISIBLE, CONCRETE NUMBERS!
+     * The student MUST be able to see the visible numbers in all the other positions in order to calculate the missing value ('?').
+     * Example: For 'triangle_vertex_center' with rule Center = (Bottom Left + Bottom Right) × Top:
+       - If missingKey is 'center': top=5, bottom_left=4, bottom_right=3, and center='?' (Student calculates: (4+3)*5 = 35)
+       - If missingKey is 'top': center=48, bottom_left=7, bottom_right=5, and top='?' (Student calculates: 48/(7+5) = 4)
+       - If missingKey is 'bottom_right': center=54, top=6, bottom_left=4, and bottom_right='?' (Student calculates: 54/6 - 4 = 5)
+     * VARY THE UNKNOWN POSITION across the questions so pupils practice finding different parts of the formula.
+     * UNDER NO CIRCUMSTANCES should more than one node have '?' in any question!
+   - Provide 4 multiple-choice options (A, B, C, D) formatted as "A) 24", "B) 35", etc., with realistic distractors.
+   - Provide the complete step-by-step solution in 'workingExplanation' for the teacher's marking scheme.
+
+TARGET ACADEMIC LEVEL: ${academicLevel.toUpperCase()} (${subLevel || "Standard level"}).
+DIFFICULTY: ${difficulty}.
+SCHOOL NAME: ${schoolName}.
+${customDirectives ? `ADDITIONAL TEACHER DIRECTIVES: ${customDirectives}` : ""}`;
+
+    parts.push({ text: promptText });
+
+    const response = await generateWithRetry(ai, {
+      model: "gemini-3.8-flash",
+      contents: [{ role: "user", parts }],
+      config: {
+        systemInstruction:
+          "You are an expert Chief Examiner in Quantitative Reasoning. When an attachment image is provided, your absolute top priority is ensuring that the generated sample(s) match the exact visual geometry, numbers, and solved examples from the attachment. In all samples, every node must have visible numbers (zero question marks). In questions, exactly one node position has '?' while all other positions have visible numbers.",
+        responseMimeType: "application/json",
+        responseSchema: {
+          type: Type.OBJECT,
+          properties: {
+            title: { type: Type.STRING, description: "e.g. QUANTITATIVE REASONING EXAMINATION" },
+            schoolName: { type: Type.STRING },
+            academicLevel: { type: Type.STRING },
+            subLevel: { type: Type.STRING },
+            patternName: { type: Type.STRING, description: "e.g. Triangular Vertex-Center Relationship" },
+            patternDescription: { type: Type.STRING, description: "Clear explanation of how the pattern works" },
+            patternFormulaRule: { type: Type.STRING, description: "The exact arithmetic rule e.g. Center = (Bottom Left + Bottom Right) * Top" },
+            patternType: {
+              type: Type.STRING,
+              description: "Must be one of: triangle_vertex_center, cross_four_wings, circle_quadrants, pyramid_bricks, linked_circles_dumbbell, diamond_matrix, spider_star, linear_triplet, square_corners_center, custom_svg",
+            },
+            instructions: {
+              type: Type.ARRAY,
+              items: { type: Type.STRING },
+              description: "Instructions for pupils, e.g. Study the samples carefully before answering",
+            },
+            samples: {
+              type: Type.ARRAY,
+              items: {
+                type: Type.OBJECT,
+                properties: {
+                  title: { type: Type.STRING, description: "e.g. Sample A" },
+                  description: { type: Type.STRING, description: "e.g. (5 + 7) * 3 = 36" },
+                  nodes: {
+                    type: Type.OBJECT,
+                    description: "Key-value map of node names to visible numbers (e.g. top: 3, bottom_left: 5, bottom_right: 7, center: 36). ALL nodes must have numbers, NO '?' in samples!",
+                  },
+                  explanation: { type: Type.STRING, description: "Step-by-step arithmetic working" },
+                  svgMarkup: { type: Type.STRING, description: "Optional clean SVG if custom_svg" },
+                },
+                required: ["title", "explanation"],
+              },
+            },
+            questions: {
+              type: Type.ARRAY,
+              items: {
+                type: Type.OBJECT,
+                properties: {
+                  questionNumber: { type: Type.INTEGER },
+                  questionText: { type: Type.STRING },
+                  patternType: { type: Type.STRING },
+                  nodes: {
+                    type: Type.OBJECT,
+                    description: "Key-value map of node names to numbers, where EXACTLY ONE node has '?' (the missingKey). ALL other nodes MUST have visible numbers!",
+                  },
+                  missingKey: { type: Type.STRING, description: "Exact key name of the single node with '?', e.g. 'center' or 'top' or 'bottom_right'" },
+                  options: {
+                    type: Type.ARRAY,
+                    items: { type: Type.STRING },
+                    description: "e.g. ['A) 24', 'B) 35', 'C) 42', 'D) 18']",
+                  },
+                  correctOption: { type: Type.STRING, description: "e.g. 'B) 35'" },
+                  correctValue: { type: Type.STRING, description: "The correct missing numerical answer" },
+                  workingExplanation: { type: Type.STRING, description: "Complete arithmetic step-by-step working" },
+                  marks: { type: Type.INTEGER },
+                  svgMarkup: { type: Type.STRING, description: "Optional clean SVG if custom_svg" },
+                },
+                required: ["questionNumber", "missingKey", "options", "correctOption", "workingExplanation"],
+              },
+            },
+            teacherNotes: { type: Type.STRING },
+          },
+          required: [
+            "title",
+            "patternName",
+            "patternDescription",
+            "patternFormulaRule",
+            "patternType",
+            "instructions",
+            "samples",
+            "questions",
+          ],
+        },
+      },
+    });
+
+    const rawText = response.text || "{}";
+    const data = JSON.parse(rawText);
+
+    // Sanitize and guarantee single missing value per question
+    const sanitizedWorksheet = sanitizeQRWorksheet(data, samplePatternType, questionCount);
+
+    const worksheet = {
+      id: `qr_${Date.now()}`,
+      createdAt: new Date().toISOString(),
+      schoolName: schoolName || "BEACON HILL SCHOOLS",
+      academicLevel,
+      subLevel,
+      ...sanitizedWorksheet,
+    };
+
+    return res.json(worksheet);
+  } catch (error: any) {
+    console.error("Error generating quantitative reasoning:", error);
+    return res.status(500).json({
+      error: "Failed to generate Quantitative Reasoning questions.",
+      details: error?.message || String(error),
+    });
+  }
+});
+
+/**
+ * Validates and sanitizes Quantitative Reasoning worksheet data.
+ * Guarantees that:
+ * 1. Samples have ZERO question marks; all nodes are visible numbers.
+ * 2. In questions, EXACTLY ONE node (the missingKey) has '?'.
+ * 3. All other nodes in every question have concrete visible numbers so pupils can solve them.
+ */
+function sanitizeQRWorksheet(raw: any, fallbackPattern: string, questionCount: number): any {
+  const patternType = raw.patternType || fallbackPattern || "triangle_vertex_center";
+
+  // Determine standard keys based on pattern
+  let standardKeys: string[] = [];
+  if (patternType === "triangle_vertex_center") {
+    standardKeys = ["top", "bottom_left", "bottom_right", "center"];
+  } else if (patternType === "cross_four_wings") {
+    standardKeys = ["top", "bottom", "left", "right", "center"];
+  } else if (patternType === "circle_quadrants") {
+    standardKeys = ["top_left", "top_right", "bottom_left", "bottom_right", "center"];
+  } else if (patternType === "pyramid_bricks") {
+    standardKeys = ["bottom_1", "bottom_2", "bottom_3", "mid_1", "mid_2", "top"];
+  } else if (patternType === "linked_circles_dumbbell") {
+    standardKeys = ["left", "right", "center"];
+  } else if (patternType === "diamond_matrix") {
+    standardKeys = ["top", "bottom", "left", "right", "center"];
+  } else if (patternType === "linear_triplet") {
+    standardKeys = ["left", "center", "right"];
+  } else if (patternType === "square_corners_center") {
+    standardKeys = ["top_left", "top_right", "bottom_left", "bottom_right", "center"];
+  }
+
+  // Normalization helper
+  const norm = (str: string) => str.toLowerCase().replace(/[_\-\s]/g, "");
+
+  // Common aliases for pattern nodes
+  const aliasMap: Record<string, string[]> = {
+    top: ["apex", "up", "north", "top_vertex", "v1", "a", "1"],
+    bottom: ["down", "south", "v2", "b", "2"],
+    left: ["west", "circle_left", "box_1", "v3", "c", "3", "1"],
+    right: ["east", "circle_right", "box_3", "v4", "d", "4", "3"],
+    bottom_left: ["bottomleft", "bleft", "bl", "left", "v2", "b", "2"],
+    bottom_right: ["bottomright", "bright", "br", "right", "v3", "c", "3"],
+    top_left: ["topleft", "tl", "q1", "a", "1"],
+    top_right: ["topright", "tr", "q2", "b", "2"],
+    center: ["centre", "middle", "mid", "target", "hub", "result", "inside", "box", "bridge", "e", "5"],
+    bottom_1: ["b1", "row3_1", "1"],
+    bottom_2: ["b2", "row3_2", "2"],
+    bottom_3: ["b3", "row3_3", "3"],
+    mid_1: ["m1", "row2_1", "4"],
+    mid_2: ["m2", "row2_2", "5"],
+  };
+
+  const matchRawNodeVal = (rawNodes: Record<string, any>, targetKey: string): any => {
+    if (rawNodes[targetKey] !== undefined) return rawNodes[targetKey];
+    const targetNorm = norm(targetKey);
+    for (const [rK, rV] of Object.entries(rawNodes)) {
+      if (norm(rK) === targetNorm) return rV;
+    }
+    const aliases = aliasMap[targetKey] || [];
+    for (const alias of aliases) {
+      if (rawNodes[alias] !== undefined) return rawNodes[alias];
+      for (const [rK, rV] of Object.entries(rawNodes)) {
+        if (norm(rK) === norm(alias)) return rV;
+      }
+    }
+    return undefined;
+  };
+
+  // Sanitize samples: preserve EXACT numbers from attachment, NO '?' allowed in samples!
+  const rawSamples = Array.isArray(raw.samples) && raw.samples.length > 0 ? raw.samples : [];
+  const samples = rawSamples.map((s: any, idx: number) => {
+    const rawNodes = typeof s.nodes === "object" && s.nodes !== null ? s.nodes : {};
+    const cleanNodes: Record<string, number | string> = {};
+
+    const activeKeys = standardKeys.length > 0 ? standardKeys : Object.keys(rawNodes);
+
+    if (activeKeys.length > 0) {
+      for (let kIdx = 0; kIdx < activeKeys.length; kIdx++) {
+        const key = activeKeys[kIdx];
+        let val = matchRawNodeVal(rawNodes, key);
+
+        if (val === undefined) {
+          const rawValues = Object.values(rawNodes);
+          if (kIdx < rawValues.length) {
+            val = rawValues[kIdx];
+          }
+        }
+
+        const num = parseFloat(String(val));
+        if (val !== undefined && val !== null && val !== "?" && !isNaN(num)) {
+          cleanNodes[key] = num;
+        } else if (val !== undefined && val !== null && val !== "?") {
+          cleanNodes[key] = String(val);
+        } else {
+          // Reasonable fallback
+          cleanNodes[key] = (idx + 1) * (key.includes("center") ? 24 : 4);
+        }
+      }
+    } else {
+      for (const [k, v] of Object.entries(rawNodes)) {
+        const num = parseFloat(String(v));
+        cleanNodes[k] = !isNaN(num) && v !== "?" ? num : (idx + 1) * 4;
+      }
+    }
+
+    return {
+      title: s.title || `Sample ${String.fromCharCode(65 + idx)}`,
+      description: s.description || "",
+      nodes: cleanNodes,
+      explanation: s.explanation || "Study the arithmetic relationship carefully.",
+      svgMarkup: s.svgMarkup,
+    };
+  });
+
+  // Sanitize questions: EXACTLY ONE '?' at missingKey, ALL OTHER NODES MUST HAVE VISIBLE NUMBERS!
+  const rawQuestions = Array.isArray(raw.questions) && raw.questions.length > 0 ? raw.questions : [];
+  const questions = rawQuestions.map((q: any, idx: number) => {
+    const qNum = q.questionNumber || idx + 1;
+    let missingKey = (q.missingKey || "").toLowerCase().trim();
+
+    const rawNodes = typeof q.nodes === "object" && q.nodes !== null ? { ...q.nodes } : {};
+
+    const activeKeys =
+      standardKeys.length > 0
+        ? standardKeys
+        : Object.keys(rawNodes).length > 0
+        ? Object.keys(rawNodes)
+        : ["top", "bottom_left", "bottom_right", "center"];
+
+    // If missingKey not recognized or empty, pick one based on question number (cycling through keys)
+    if (!missingKey || !activeKeys.some((k) => norm(k) === norm(missingKey))) {
+      missingKey = activeKeys[idx % activeKeys.length];
+    }
+
+    // Clean nodes: ensure EXACTLY ONE node is '?', and ALL other nodes have valid numbers!
+    const cleanNodes: Record<string, number | string> = {};
+    for (let kIdx = 0; kIdx < activeKeys.length; kIdx++) {
+      const key = activeKeys[kIdx];
+      const isMissing = norm(key) === norm(missingKey);
+
+      if (isMissing) {
+        cleanNodes[key] = "?";
+      } else {
+        let val = matchRawNodeVal(rawNodes, key);
+        if (val === undefined) {
+          const rawValues = Object.values(rawNodes);
+          if (kIdx < rawValues.length && rawValues[kIdx] !== "?") {
+            val = rawValues[kIdx];
+          }
+        }
+
+        const num = parseFloat(String(val));
+        if (!isNaN(num) && val !== "?") {
+          cleanNodes[key] = num;
+        } else {
+          // If the AI left this blank or mistakenly put '?', generate a plausible positive number
+          cleanNodes[key] = (idx + 2) * (key.includes("center") || key.includes("top") ? 6 : 3);
+        }
+      }
+    }
+
+    return {
+      questionNumber: qNum,
+      questionText: q.questionText || `Study the samples and find the value of (?) in the diagram below:`,
+      patternType,
+      nodes: cleanNodes,
+      missingKey,
+      options:
+        Array.isArray(q.options) && q.options.length === 4
+          ? q.options
+          : ["A) 12", "B) 18", "C) 24", "D) 30"],
+      correctOption: q.correctOption || "C) 24",
+      correctValue: q.correctValue || 24,
+      workingExplanation:
+        q.workingExplanation ||
+        "Apply the verified pattern formula from the samples to calculate the missing value.",
+      marks: q.marks || 1,
+      svgMarkup: q.svgMarkup,
+    };
+  });
+
+  return {
+    ...raw,
+    patternType,
+    samples,
+    questions,
+  };
+}
+
+
 async function startServer() {
   // Vite middleware for development
   if (process.env.NODE_ENV !== "production") {

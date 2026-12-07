@@ -3,6 +3,7 @@ import { Header } from './components/Header';
 import { TeacherInputForm } from './components/TeacherInputForm';
 import { LessonNotesViewer } from './components/LessonNotesViewer';
 import { ExamViewer } from './components/ExamViewer';
+import { QuantitativeReasoningSection } from './components/QuantitativeReasoningSection';
 import { PrintHeaderSettingsModal } from './components/PrintHeaderSettingsModal';
 import { SavedLessonsDrawer } from './components/SavedLessonsDrawer';
 import {
@@ -11,14 +12,18 @@ import {
   ExamPaper,
   PrintSettings,
   LessonDiagram,
+  QRWorksheet,
+  QRQuestion,
 } from './types';
 import {
   INITIAL_LESSON_NOTE,
   INITIAL_EXAM_PAPER,
+  INITIAL_QR_WORKSHEET,
 } from './utils/sampleData';
 import { triggerPrint } from './utils/printExport';
 import { convertSvgToPng } from './utils/diagramRenderer';
 import { getEducationalDiagramForTopic } from './utils/diagramLibrary';
+import { DEFAULT_CREST_DATA_URL } from './utils/schoolLogo';
 import { AlertCircle, CheckCircle2, Sparkles, BookOpen } from 'lucide-react';
 
 const DEFAULT_PRINT_SETTINGS: PrintSettings = {
@@ -29,10 +34,11 @@ const DEFAULT_PRINT_SETTINGS: PrintSettings = {
   studentNameLine: true,
   dateLine: true,
   scoreBox: true,
+  schoolLogoUrl: DEFAULT_CREST_DATA_URL,
 };
 
 export default function App() {
-  const [activeTab, setActiveTab] = useState<'notes' | 'exams'>('notes');
+  const [activeTab, setActiveTab] = useState<'notes' | 'exams' | 'quantitative'>('notes');
 
   // Input states
   const [subject, setSubject] = useState('Basic Science & Technology');
@@ -47,6 +53,22 @@ export default function App() {
   // Generated outputs
   const [currentNote, setCurrentNote] = useState<LessonNote>(INITIAL_LESSON_NOTE);
   const [currentExam, setCurrentExam] = useState<ExamPaper | null>(INITIAL_EXAM_PAPER);
+  const [currentQRWorksheet, setCurrentQRWorksheet] = useState<QRWorksheet>(() => {
+    try {
+      const saved = localStorage.getItem('classnotes_qr_worksheet');
+      return saved ? JSON.parse(saved) : INITIAL_QR_WORKSHEET;
+    } catch {
+      return INITIAL_QR_WORKSHEET;
+    }
+  });
+
+  useEffect(() => {
+    try {
+      localStorage.setItem('classnotes_qr_worksheet', JSON.stringify(currentQRWorksheet));
+    } catch (err) {
+      console.error(err);
+    }
+  }, [currentQRWorksheet]);
 
   // Status
   const [isGeneratingNotes, setIsGeneratingNotes] = useState(false);
@@ -64,14 +86,22 @@ export default function App() {
       const saved = localStorage.getItem('classnotes_print_settings');
       if (saved) {
         const parsed = JSON.parse(saved);
+        const updated = { ...parsed };
         if (
           !parsed.schoolName ||
           parsed.schoolName.toUpperCase().includes('AUGUSTINE') ||
           parsed.schoolName.toUpperCase().includes('ROYAL ACADEMY')
         ) {
-          return { ...parsed, schoolName: 'Beacon Hill Schools' };
+          updated.schoolName = 'Beacon Hill Schools';
         }
-        return parsed;
+        if (
+          !parsed.schoolLogoUrl ||
+          parsed.schoolLogoUrl.includes('EXCELLENCE') ||
+          parsed.schoolLogoUrl.includes('crestGold')
+        ) {
+          updated.schoolLogoUrl = DEFAULT_CREST_DATA_URL;
+        }
+        return updated;
       }
       return DEFAULT_PRINT_SETTINGS;
     } catch {
@@ -272,7 +302,7 @@ export default function App() {
           schoolName: printSettings.schoolName || 'BEACON HILL SCHOOLS',
           termOrSemester: printSettings.termOrSemester || 'First Term Examination',
           academicSession: printSettings.academicYear || '2025/2026 Academic Session',
-          schoolLogoUrl: printSettings.schoolLogoUrl,
+          schoolLogoUrl: printSettings.schoolLogoUrl || DEFAULT_CREST_DATA_URL,
           coveredTopics: allCoveredTopics,
           mcqCount: config.mcqCount || 30,
           theoryCount: config.essayCount || 8,
@@ -291,7 +321,7 @@ export default function App() {
         id: `exam-${Date.now()}`,
         createdAt: new Date().toISOString(),
         schoolName: data.schoolName || printSettings.schoolName,
-        schoolLogoUrl: printSettings.schoolLogoUrl,
+        schoolLogoUrl: printSettings.schoolLogoUrl || DEFAULT_CREST_DATA_URL,
         termOrSemester: data.termOrSemester || printSettings.termOrSemester,
         academicSession: data.academicSession || printSettings.academicYear,
         coveredTopics: data.coveredTopics || allCoveredTopics.map((t) => t.topic),
@@ -341,6 +371,38 @@ export default function App() {
 
   const handleSwitchToExam = () => {
     setActiveTab('exams');
+  };
+
+  const handleInsertQRIntoExam = (qrQuestions: QRQuestion[], worksheet: QRWorksheet) => {
+    if (!currentExam) return;
+
+    // Convert QR questions into standard ExamQuestion format
+    const convertedQuestions = qrQuestions.map((q, idx) => ({
+      questionNumber: (currentExam.sections[0]?.questions.length || 0) + idx + 1,
+      questionText: `[Quantitative Reasoning - ${worksheet.patternName}] ${q.questionText || 'Find the missing value (?)'}: (Verified Rule: ${worksheet.patternFormulaRule})`,
+      options: q.options || [],
+      marks: q.marks || 1,
+      correctAnswer: q.correctOption,
+      markingSchemeOrRubric: q.workingExplanation,
+    }));
+
+    const updatedSections = [...currentExam.sections];
+    if (updatedSections.length > 0) {
+      updatedSections[0] = {
+        ...updatedSections[0],
+        questions: [...updatedSections[0].questions, ...convertedQuestions],
+        totalMarksForSection: (updatedSections[0].totalMarksForSection || 30) + convertedQuestions.length,
+      };
+    }
+
+    setCurrentExam({
+      ...currentExam,
+      sections: updatedSections,
+      totalMarks: currentExam.totalMarks + convertedQuestions.length,
+    });
+
+    setActiveTab('exams');
+    setSuccessNotice(`Inserted ${qrQuestions.length} Quantitative Reasoning questions into Section A of your examination paper!`);
   };
 
   return (
@@ -458,7 +520,7 @@ export default function App() {
               )}
             </div>
           </div>
-        ) : (
+        ) : activeTab === 'exams' ? (
           /* Exams View */
           <div className="max-w-4xl mx-auto">
             <ExamViewer
@@ -471,6 +533,20 @@ export default function App() {
               onGenerateExam={handleGenerateExam}
               isGenerating={isGeneratingExams}
               printSettings={printSettings}
+            />
+          </div>
+        ) : (
+          /* Quantitative Reasoning View */
+          <div className="max-w-6xl mx-auto">
+            <QuantitativeReasoningSection
+              worksheet={currentQRWorksheet}
+              onUpdateWorksheet={setCurrentQRWorksheet}
+              printSettings={printSettings}
+              academicLevel={academicLevel}
+              subLevel={subLevel}
+              onAcademicLevelChange={setAcademicLevel}
+              onSubLevelChange={setSubLevel}
+              onInsertIntoExam={handleInsertQRIntoExam}
             />
           </div>
         )}
